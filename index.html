@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>लाल धागा टाइटल मेकर</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700;800&family=Montserrat:wght@800&family=Mukta:wght@500;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;padding:6px;color:#1D3557;background:#fff;font-family:Mukta,sans-serif;font-size:14px;line-height:1.2}
+main{max-width:720px;height:100%;margin:auto;display:flex;flex-direction:column;gap:5px}
+.prev{flex:1 1 0;min-height:0;display:flex;gap:6px;align-items:flex-start;justify-content:center}
+.prev>div{display:flex;flex-direction:column;gap:2px;min-width:0;max-height:100%;align-items:center}
+canvas{display:block;max-width:100%;border:1px solid #ccc;touch-action:none}
+#c{max-height:calc(100dvh - 190px);width:auto;aspect-ratio:4/5}
+#blog{max-height:calc((100dvh - 190px)*.5);width:auto;aspect-ratio:4/3}
+textarea,select,button,input{font:inherit;color:inherit;min-width:0}
+textarea,input:not([type=range]),select{width:100%;padding:3px 6px;border:1px solid #bbb;border-radius:6px}
+textarea{resize:none}
+input[type=range]{width:100%;margin:0}
+.row{display:flex;gap:6px;align-items:center}
+.row>*{flex:1}
+button,.pick{padding:7px;background:#1D3557;color:#fff;border:0;border-radius:6px;text-align:center}
+.chip{background:#fff;color:#1D3557;border:1px solid #1D3557;padding:5px}
+.chip.on{background:#1D3557;color:#fff}
+small{text-align:center;font-size:11px;color:#555}
+.col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+</style>
+</head>
+<body>
+<main>
+<div class="prev">
+<div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · शब्द पर टैप = हाइलाइट · खींचकर ऊपर-नीचे</small></div>
+<div><canvas id="blog" width="1200" height="900"></canvas><small>Blogger 4:3 (बिना टेक्स्ट)</small>
+<small style="width:100%">ब्लॉग इमेज ऊपर-नीचे</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Blog image shift"></div>
+</div>
+<textarea id="text" rows="1" aria-label="Title" placeholder="Blog title yahan likhein"></textarea>
+<div class="row"><select id="font" aria-label="Font">
+<option value="800 {s}px Poppins">Poppins (Bold, Hindi+English)</option>
+<option value="800 {s}px Montserrat">Montserrat (English)</option>
+<option value="700 {s}px 'Playfair Display'">Playfair (Classic)</option>
+<option value="800 {s}px Mukta">Mukta (Hindi)</option>
+</select><input type="range" id="size" min="40" max="150" value="88" aria-label="Size"></div>
+<div class="row"><button type="button" class="chip" data-b="Relationship Cues">Relationship Cues</button><button type="button" class="chip" data-b="Rel Cues">Rel Cues</button><button type="button" class="chip" data-b="">कोई नहीं</button></div>
+<input id="brand" placeholder="Watermark">
+<input type="hidden" id="top" value="110">
+<div class="row"><label class="pick">इमेज चुनें<input type="file" id="file" accept="image/*" hidden></label>
+<button id="save">दोनों डाउनलोड करें</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
+let img=null, boxes=[];
+const red=new Set();
+
+function draw(){
+  const W=c.width,H=c.height;
+  x.fillStyle='#FAF8F5'; x.fillRect(0,0,W,H);
+  if(img){
+    x.drawImage(img,0,0,1,1,0,0,W,H);
+    const z=Math.min(W/img.width,H/img.height);
+    x.drawImage(img,(W-img.width*z)/2,H-img.height*z,img.width*z,img.height*z);
+  }
+  const s=+$('size').value;
+  x.font=$('font').value.replace('{s}',s);
+  x.textBaseline='top'; x.textAlign='left';
+  const space=x.measureText(' ').width, max=W-120, lines=[];
+  $('text').value.split('\n').forEach((para,p)=>{
+    let line=[], w=0;
+    para.split(/\s+/).filter(Boolean).forEach((word,i)=>{
+      const ww=x.measureText(word).width;
+      if(line.length && w+space+ww>max){lines.push({line,w});line=[];w=0;}
+      w+=(line.length?space:0)+ww;
+      line.push({word,ww,key:p+':'+i+':'+word});
+    });
+    if(line.length) lines.push({line,w});
+  });
+  boxes=[];
+  let y=+$('top').value;
+  const words=[];
+  lines.forEach(l=>{
+    let px=(W-l.w)/2;
+    l.line.forEach(o=>{
+      words.push({...o,px,y});
+      boxes.push({x:px-space/2,y,w:o.ww+space,h:s*1.35,key:o.key});
+      px+=o.ww+space;
+    });
+    y+=s*1.35;
+  });
+  // pass 1: soft dusty-rose highlight behind tapped words (guide: no bright red)
+  words.forEach(o=>{
+    if(!red.has(o.key)) return;
+    x.fillStyle='#E8C5C8';
+    x.beginPath(); x.roundRect(o.px-s*0.14,o.y+s*0.06,o.ww+s*0.28,s*1.16,s*0.18); x.fill();
+  });
+  // pass 2: navy text with a cream halo so it stays readable over the image
+  words.forEach(o=>{
+    x.lineJoin='round'; x.lineWidth=s*0.16; x.strokeStyle='#FAF8F5';
+    x.shadowColor='rgba(0,0,0,.2)'; x.shadowBlur=s*0.1; x.shadowOffsetY=s*0.03;
+    x.strokeText(o.word,o.px,o.y);
+    x.shadowColor='transparent'; x.shadowBlur=0; x.shadowOffsetY=0;
+    x.fillStyle='#1D3557';
+    x.fillText(o.word,o.px,o.y);
+  });
+  x.font='500 32px Mukta'; x.fillStyle='#1D3557'; x.textAlign='center';
+  x.fillText($('brand').value,W/2,H-55);
+}
+
+let start=null;
+const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}};
+c.addEventListener('pointerdown',e=>{start={...pos(e),top:+$('top').value,moved:false};c.setPointerCapture(e.pointerId);});
+c.addEventListener('pointermove',e=>{
+  if(!start) return;
+  const d=pos(e).y-start.y;
+  if(Math.abs(d)>20) start.moved=true;
+  if(start.moved){$('top').value=Math.round(Math.max(0,Math.min(c.height-150,start.top+d)));draw();}
+});
+c.addEventListener('pointerup',e=>{
+  if(start && !start.moved){
+    const q=pos(e), h=boxes.find(k=>q.x>=k.x&&q.x<=k.x+k.w&&q.y>=k.y&&q.y<=k.y+k.h);
+    if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();}
+  }
+  start=null;
+});
+c.addEventListener('pointercancel',()=>start=null);
+let topSrc=0;
+function findTop(){
+  const t=document.createElement('canvas'), w=t.width=400, h=t.height=Math.round(400*img.height/img.width);
+  const q=t.getContext('2d'); q.drawImage(img,0,0,w,h);
+  const d=q.getImageData(0,0,w,h).data;
+  let x1=w,y1=h,x2=0,y2=0;
+  for(let y=0;y<h;y++) for(let i=0;i<w;i++){
+    const k=(y*w+i)*4;
+    if(Math.abs(d[k]-d[0])+Math.abs(d[k+1]-d[1])+Math.abs(d[k+2]-d[2])>90){
+      x1=Math.min(x1,i);x2=Math.max(x2,i);y1=Math.min(y1,y);y2=Math.max(y2,y);
+    }
+  }
+  if(x2<=x1||y2<=y1){y1=0;}
+  topSrc=Math.max(0,y1*(img.width/w)-img.height*0.03);
+}
+function drawBlog(){
+  const b=$('blog'), g=b.getContext('2d');
+  g.fillStyle='#FAF8F5'; g.fillRect(0,0,b.width,b.height);
+  if(!img) return;
+  // background = same colour the main image uses, so side bars blend in
+  g.drawImage(img,0,0,1,1,0,0,b.width,b.height);
+  // 4:3 window anchored at the bottom: full width if the scene fits, otherwise shrink (side bars)
+  let k=b.width/img.width;
+  if((img.height-topSrc)*k>b.height) k=b.height/(img.height-topSrc);
+  const dw=img.width*k, dh=img.height*k;
+  const shift=+$('shift').value/100*b.height;
+  g.drawImage(img,(b.width-dw)/2,b.height-dh+shift,dw,dh);
+}
+$('file').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const i=new Image();
+  i.onload=()=>{img=i;findTop();draw();drawBlog();};
+  i.src=URL.createObjectURL(f);
+});
+['text','size','brand','font'].forEach(id=>$(id).addEventListener('input',()=>{
+  draw(); document.fonts.load(x.font,$('text').value).then(draw);
+}));
+$('shift').addEventListener('input',drawBlog);
+function mark(){document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.b===$('brand').value));}
+function setBrand(v){$('brand').value=v;try{localStorage.setItem('brand',v)}catch(e){}mark();draw();}
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>setBrand(b.dataset.b)));
+$('brand').addEventListener('input',()=>{try{localStorage.setItem('brand',$('brand').value)}catch(e){}mark();});
+try{const v=localStorage.getItem('brand');$('brand').value=v===null?'Relationship Cues':v;}catch(e){$('brand').value='Relationship Cues';}
+mark();
+function download(cv,name){
+  cv.toBlob(b=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(b); a.download=name; a.click();
+  });
+}
+$('save').addEventListener('click',()=>{
+  if(!img){alert('पहले इमेज चुनें');return;}
+  download(c,'facebook-title.png');
+  setTimeout(()=>download($('blog'),'blog-post.png'),600);
+});
+Promise.all(["800 90px Poppins","800 90px Montserrat","800 90px Mukta","500 32px Mukta","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'क a'))).then(draw,draw);
+draw();
+drawBlog();
+</script>
+</body>
+</html>
