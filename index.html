@@ -167,6 +167,12 @@ document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>set
 $('brand').addEventListener('input',()=>{try{localStorage.setItem('brand',$('brand').value)}catch(e){}mark();});
 try{const v=localStorage.getItem('brand');$('brand').value=v===null?'Relationship Cues':v;}catch(e){$('brand').value='Relationship Cues';}
 mark();
+function slug(t){
+  let s=t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/['’]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+  if(s.length>80){s=s.slice(0,81);s=s.slice(0,s.lastIndexOf('-')>0?s.lastIndexOf('-'):80);}
+  return s;
+}
 function download(cv,name){
   cv.toBlob(b=>{
     const a=document.createElement('a');
@@ -175,8 +181,9 @@ function download(cv,name){
 }
 $('save').addEventListener('click',()=>{
   if(!img){alert('पहले इमेज चुनें');return;}
-  download(c,'facebook-title.png');
-  setTimeout(()=>download($('blog'),'blog-post.png'),600);
+  const n=slug($('text').value);
+  download(c,n?n+'-facebook.png':'facebook-title.png');
+  setTimeout(()=>download($('blog'),n?n+'.png':'blog-post.png'),600);
 });
 Promise.all(["800 90px Poppins","800 90px Montserrat","800 90px Mukta","500 32px Mukta","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'क a'))).then(draw,draw);
 draw();
