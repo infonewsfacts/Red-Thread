@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>लाल धागा टाइटल मेकर</title>
+<title>Red Thread Title Maker</title>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700;800&family=Montserrat:wght@800&family=Mukta:wght@500;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
@@ -31,22 +31,23 @@ small{text-align:center;font-size:11px;color:#555}
 <body>
 <main>
 <div class="prev">
-<div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · शब्द पर टैप = हाइलाइट · खींचकर ऊपर-नीचे</small></div>
-<div><canvas id="blog" width="1200" height="900"></canvas><small>Blogger 4:3 (बिना टेक्स्ट)</small>
-<small style="width:100%">ब्लॉग इमेज ऊपर-नीचे</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Blog image shift"></div>
+<div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · Tap a word to highlight · Drag to move text</small></div>
+<div><canvas id="blog" width="1200" height="900"></canvas><small>Blogger 4:3 (no text)</small>
+<small style="width:100%">Move blog image up/down</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Blog image shift"></div>
 </div>
-<textarea id="text" rows="1" aria-label="Title" placeholder="Blog title yahan likhein"></textarea>
+<textarea id="text" rows="1" aria-label="Title" placeholder="Type your blog post title"></textarea>
 <div class="row"><select id="font" aria-label="Font">
-<option value="800 {s}px Poppins">Poppins (Bold, Hindi+English)</option>
-<option value="800 {s}px Montserrat">Montserrat (English)</option>
+<option value="800 {s}px Poppins">Poppins (Bold)</option>
+<option value="800 {s}px Montserrat">Montserrat</option>
 <option value="700 {s}px 'Playfair Display'">Playfair (Classic)</option>
-<option value="800 {s}px Mukta">Mukta (Hindi)</option>
+<option value="800 {s}px Mukta">Mukta</option>
 </select><input type="range" id="size" min="40" max="150" value="88" aria-label="Size"></div>
-<div class="row"><button type="button" class="chip" data-b="Relationship Cues">Relationship Cues</button><button type="button" class="chip" data-b="Rel Cues">Rel Cues</button><button type="button" class="chip" data-b="">कोई नहीं</button></div>
+<div class="row"><button type="button" class="chip" data-b="Relationship Cues">Relationship Cues</button><button type="button" class="chip" data-b="Rel Cues">Rel Cues</button><button type="button" class="chip" data-b="">None</button></div>
 <input id="brand" placeholder="Watermark">
 <input type="hidden" id="top" value="110">
-<div class="row"><label class="pick">इमेज चुनें<input type="file" id="file" accept="image/*" hidden></label>
-<button id="save">दोनों डाउनलोड करें</button></div>
+<div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*" hidden></label>
+<button type="button" id="alt">Copy alt text</button>
+<button type="button" id="save">Download both</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
@@ -173,17 +174,26 @@ function slug(t){
   if(s.length>80){s=s.slice(0,81);s=s.slice(0,s.lastIndexOf('-')>0?s.lastIndexOf('-'):80);}
   return s;
 }
-function download(cv,name){
+function download(cv,name,type){
   cv.toBlob(b=>{
+    // some browsers cannot create WebP and return PNG instead
+    if(b.type!==type){alert('This browser cannot save WebP. Please open this file in Chrome.');return;}
     const a=document.createElement('a');
     a.href=URL.createObjectURL(b); a.download=name; a.click();
-  });
+  },type,0.9);
 }
 $('save').addEventListener('click',()=>{
-  if(!img){alert('पहले इमेज चुनें');return;}
+  if(!img){alert('Please choose an image first.');return;}
   const n=slug($('text').value);
-  download(c,n?n+'-facebook.png':'facebook-title.png');
-  setTimeout(()=>download($('blog'),n?n+'.png':'blog-post.png'),600);
+  download(c,n?n+'-for-facebook.png':'title-for-facebook.png','image/png');
+  setTimeout(()=>download($('blog'),n?n+'.webp':'blog-post.webp','image/webp'),600);
+});
+$('alt').addEventListener('click',()=>{
+  const t=$('text').value.replace(/\s+/g,' ').trim();
+  if(!t){alert('Please type a title first.');return;}
+  const done=()=>{$('alt').textContent='Copied!';setTimeout(()=>$('alt').textContent='Copy alt text',1500);};
+  const fallback=()=>prompt('Copy this alt text:',t);
+  navigator.clipboard?navigator.clipboard.writeText(t).then(done,fallback):fallback();
 });
 Promise.all(["800 90px Poppins","800 90px Montserrat","800 90px Mukta","500 32px Mukta","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'क a'))).then(draw,draw);
 draw();
