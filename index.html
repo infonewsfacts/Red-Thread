@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Red Thread Title Maker</title>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700;800&family=Montserrat:wght@800&family=Mukta:wght@500;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;700;800&family=Montserrat:wght@800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;padding:6px;color:#1D3557;background:#fff;font-family:Mukta,sans-serif;font-size:14px;line-height:1.2}
+body{margin:0;padding:6px;color:#1D3557;background:#fff;font-family:Poppins,sans-serif;font-size:14px;line-height:1.2}
 main{max-width:720px;height:100%;margin:auto;display:flex;flex-direction:column;gap:5px}
 .prev{flex:1 1 0;min-height:0;display:flex;gap:6px;align-items:flex-start;justify-content:center}
 .prev>div{display:flex;flex-direction:column;gap:2px;min-width:0;max-height:100%;align-items:center}
 canvas{display:block;max-width:100%;border:1px solid #ccc;touch-action:none}
-#c{max-height:calc(100dvh - 190px);width:auto;aspect-ratio:4/5}
-#blog{max-height:calc((100dvh - 190px)*.5);width:auto;aspect-ratio:4/3}
+#c{max-height:calc(100dvh - 310px);width:auto;aspect-ratio:4/5}
+#blog{max-height:calc(100dvh - 350px);width:auto;aspect-ratio:4/3}
 textarea,select,button,input{font:inherit;color:inherit;min-width:0}
 textarea,input:not([type=range]),select{width:100%;padding:3px 6px;border:1px solid #bbb;border-radius:6px}
 textarea{resize:none}
@@ -26,28 +26,32 @@ button,.pick{padding:7px;background:#1D3557;color:#fff;border:0;border-radius:6p
 .chip.on{background:#1D3557;color:#fff}
 small{text-align:center;font-size:11px;color:#555}
 .col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+#pin{max-height:calc(100dvh - 340px);width:auto;aspect-ratio:2/3}
+[hidden]{display:none!important}
+.prev>div{flex:1}
 </style>
 </head>
 <body>
 <main>
+<div class="row"><button type="button" class="chip tab on" data-t="0">Facebook</button><button type="button" class="chip tab" data-t="1">Blogger</button><button type="button" class="chip tab" data-t="2">Pinterest</button></div>
 <div class="prev">
 <div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · Tap a word to highlight · Drag to move text</small></div>
-<div><canvas id="blog" width="1200" height="900"></canvas><small>Blogger 4:3 (no text)</small>
+<div hidden><canvas id="blog" width="1200" height="900"></canvas><small>Blogger 4:3 (no text)</small>
 <small style="width:100%">Move blog image up/down</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Blog image shift"></div>
+<div hidden><canvas id="pin" width="1000" height="1500"></canvas><small>Pinterest 2:3 · Text fits automatically · Tap a word to highlight</small>
+<select id="theme" aria-label="Pinterest colours"><option value="#FAF8F5,#1D3557,#E8C5C8">Cream + Navy</option><option value="#1D3557,#FAF8F5,#8C4F5C">Navy + Cream</option><option value="#F2DCDE,#1D3557,#FFFFFF">Soft Rose</option></select></div>
 </div>
-<textarea id="text" rows="1" aria-label="Title" placeholder="Type your blog post title"></textarea>
+<textarea id="text" rows="2" aria-label="Title" placeholder="Type your blog post title"></textarea>
 <div class="row"><select id="font" aria-label="Font">
 <option value="800 {s}px Poppins">Poppins (Bold)</option>
 <option value="800 {s}px Montserrat">Montserrat</option>
 <option value="700 {s}px 'Playfair Display'">Playfair (Classic)</option>
-<option value="800 {s}px Mukta">Mukta</option>
 </select><input type="range" id="size" min="40" max="150" value="88" aria-label="Size"></div>
-<div class="row"><button type="button" class="chip" data-b="Relationship Cues">Relationship Cues</button><button type="button" class="chip" data-b="Rel Cues">Rel Cues</button><button type="button" class="chip" data-b="">None</button></div>
-<input id="brand" placeholder="Watermark">
 <input type="hidden" id="top" value="110">
 <div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*" hidden></label>
 <button type="button" id="alt">Copy alt text</button>
-<button type="button" id="save">Download both</button></div>
+<button type="button" id="save">Download all 3</button></div>
+<div class="row"><button type="button" class="chip" data-save="facebook">Save Facebook</button><button type="button" class="chip" data-save="blogger">Save Blogger</button><button type="button" class="chip" data-save="pinterest">Save Pinterest</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
@@ -62,8 +66,10 @@ function draw(){
     const z=Math.min(W/img.width,H/img.height);
     x.drawImage(img,(W-img.width*z)/2,H-img.height*z,img.width*z,img.height*z);
   }
-  const s=+$('size').value;
-  x.font=$('font').value.replace('{s}',s);
+  let s=+$('size').value;
+  const fits=()=>{x.font=fontAt(s);const ws=$('text').value.split(/\s+/).filter(Boolean),sp=x.measureText(' ').width;let n=0;for(const p of $('text').value.split('\n')){let w=0;for(const t of p.split(/\s+/).filter(Boolean)){const tw=x.measureText(t).width;if(!w){n++;w=tw}else if(w+sp+tw>W-120){n++;w=tw}else w+=sp+tw}}return n*s*1.35<=H*.42&&ws.every(t=>x.measureText(t).width<=W-120)};
+  while(s>36&&!fits()) s-=2;
+  x.font=fontAt(s);
   x.textBaseline='top'; x.textAlign='left';
   const space=x.measureText(' ').width, max=W-120, lines=[];
   $('text').value.split('\n').forEach((para,p)=>{
@@ -103,9 +109,68 @@ function draw(){
     x.fillStyle='#1D3557';
     x.fillText(o.word,o.px,o.y);
   });
-  x.font='500 32px Mukta'; x.fillStyle='#1D3557'; x.textAlign='center';
-  x.fillText($('brand').value,W/2,H-55);
 }
+
+function fontAt(s){
+  let f=$('font').value;
+  return f.replace('{s}',s);
+}
+const pin=$('pin'), pg=pin.getContext('2d');
+let pinBoxes=[];
+function drawPin(){
+  const W=1000,H=1500,MW=880,MH=1240,LH=1.3;
+  const [bg,fg,hi]=$('theme').value.split(',');
+  pg.fillStyle=bg; pg.fillRect(0,0,W,H);
+  pg.textAlign='left'; pg.textBaseline='middle';
+  pg.font=fontAt(100);
+  const sp=pg.measureText(' ').width;
+  const paras=$('text').value.split('\n').map((p,pi)=>p.split(/\s+/).filter(Boolean).map((t,i)=>({t,w:pg.measureText(t).width,key:pi+':'+i+':'+t}))).filter(p=>p.length);
+  pinBoxes=[];
+  const empty=!paras.length;
+  if(empty) paras.push('Type your title'.split(' ').map(t=>({t,w:pg.measureText(t).width,key:t})));
+  // try every possible wrap width, keep the one giving the biggest readable text
+  const cand=new Set();
+  paras.forEach(p=>p.forEach((_,i)=>{let w=-sp;for(let j=i;j<p.length;j++){w+=sp+p[j].w;cand.add(w);}}));
+  let best=null;
+  [...cand].sort((a,b)=>a-b).forEach(T=>{
+    const lines=[];
+    paras.forEach(p=>{let l=null;p.forEach(o=>{if(l&&l.w+sp+o.w<=T+.01){l.words.push(o);l.w+=sp+o.w;}else{l={words:[o],w:o.w};lines.push(l);}});});
+    const base=Math.min(MW*100/Math.max(...lines.map(l=>l.w)),MH/(lines.length*LH));
+    let size=lines.map(l=>Math.min(MW*100/l.w,base*1.35));
+    const total=size.reduce((a,b)=>a+b*LH,0), k=Math.min(1,MH/total);
+    size=size.map(v=>v*k);
+    const score=Math.min(...size)*1000+total*k;
+    if(!best||score>best.score+1) best={lines,size,score,h:total*k};
+  });
+  const n=best.lines.length, gap=n>1?Math.min((MH-best.h)/(n-1),60):0;
+  let y=90+(MH-best.h-gap*(n-1))/2;
+  best.lines.forEach((l,i)=>{
+    const z=best.size[i], r=z/100;
+    pg.font=fontAt(z);
+    let px=(W-l.w*r)/2; const cy=y+z*LH/2;
+    l.words.forEach(o=>{
+      const ww=o.w*r;
+      if(red.has(o.key)){pg.fillStyle=hi;pg.beginPath();pg.roundRect(px-z*.1,cy-z*.6,ww+z*.2,z*1.2,z*.15);pg.fill();}
+      pg.fillStyle=fg; pg.globalAlpha=empty?.35:1; pg.fillText(o.t,px,cy); pg.globalAlpha=1;
+      pinBoxes.push({x:px-sp*r/2,y,w:ww+sp*r,h:z*LH,key:o.key});
+      px+=ww+sp*r;
+    });
+    y+=z*LH+gap;
+  });
+  pg.font='500 32px Poppins'; pg.fillStyle=fg; pg.textAlign='center';
+  pg.fillText('Relationship Cues',W/2,H-60);
+}
+pin.addEventListener('click',e=>{
+  const r=pin.getBoundingClientRect(), qx=(e.clientX-r.left)*pin.width/r.width, qy=(e.clientY-r.top)*pin.height/r.height;
+  const h=pinBoxes.find(k=>qx>=k.x&&qx<=k.x+k.w&&qy>=k.y&&qy<=k.y+k.h);
+  if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();drawPin();}
+});
+$('theme').addEventListener('change',drawPin);
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+  const t=+b.dataset.t;
+  document.querySelectorAll('.tab').forEach((o,i)=>o.classList.toggle('on',i===t));
+  [...document.querySelector('.prev').children].forEach((d,i)=>d.hidden=i!==t);
+}));
 
 let start=null;
 const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}};
@@ -119,7 +184,7 @@ c.addEventListener('pointermove',e=>{
 c.addEventListener('pointerup',e=>{
   if(start && !start.moved){
     const q=pos(e), h=boxes.find(k=>q.x>=k.x&&q.x<=k.x+k.w&&q.y>=k.y&&q.y<=k.y+k.h);
-    if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();}
+    if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();drawPin();}
   }
   start=null;
 });
@@ -158,36 +223,35 @@ $('file').addEventListener('change',e=>{
   i.onload=()=>{img=i;findTop();draw();drawBlog();};
   i.src=URL.createObjectURL(f);
 });
-['text','size','brand','font'].forEach(id=>$(id).addEventListener('input',()=>{
-  draw(); document.fonts.load(x.font,$('text').value).then(draw);
+['text','size','font'].forEach(id=>$(id).addEventListener('input',()=>{
+  draw(); drawPin(); document.fonts.load(x.font,$('text').value).then(()=>{draw();drawPin();});
 }));
 $('shift').addEventListener('input',drawBlog);
-function mark(){document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.b===$('brand').value));}
-function setBrand(v){$('brand').value=v;try{localStorage.setItem('brand',v)}catch(e){}mark();draw();}
-document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>setBrand(b.dataset.b)));
-$('brand').addEventListener('input',()=>{try{localStorage.setItem('brand',$('brand').value)}catch(e){}mark();});
-try{const v=localStorage.getItem('brand');$('brand').value=v===null?'Relationship Cues':v;}catch(e){$('brand').value='Relationship Cues';}
-mark();
 function slug(t){
   let s=t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/['’]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
   if(s.length>80){s=s.slice(0,81);s=s.slice(0,s.lastIndexOf('-')>0?s.lastIndexOf('-'):80);}
   return s;
 }
-function download(cv,name,type){
-  cv.toBlob(b=>{
-    // some browsers cannot create WebP and return PNG instead
-    if(b.type!==type){alert('This browser cannot save WebP. Please open this file in Chrome.');return;}
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(b); a.download=name; a.click();
-  },type,0.9);
+function toFile(cv,name,type){
+  return new Promise(res=>cv.toBlob(b=>res({b,name,type}),type,0.9));
 }
-$('save').addEventListener('click',()=>{
-  if(!img){alert('Please choose an image first.');return;}
-  const n=slug($('text').value);
-  download(c,n?n+'-for-facebook.png':'title-for-facebook.png','image/png');
-  setTimeout(()=>download($('blog'),n?n+'.webp':'blog-post.webp','image/webp'),600);
-});
+async function saveImages(list){
+  const t=$('text').value.trim(), n=slug(t)||'title';
+  if(!img&&list.some(k=>k!=='pinterest')){alert('Please choose an image first.');return;}
+  if(!t&&list.some(k=>k!=='blogger')){alert('Please type a title first.');return;}
+  drawPin();
+  const all={facebook:[c,'image/png','png'],blogger:[$('blog'),'image/webp','webp'],pinterest:[pin,'image/png','png']};
+  const files=await Promise.all(list.map(k=>toFile(all[k][0],n+'-for-'+k+'.'+all[k][2],all[k][1])));
+  if(files.some(f=>!f.b||f.b.type!==f.type)){alert('This browser cannot save WebP. Please open this file in Chrome.');return;}
+  files.forEach((f,i)=>setTimeout(()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(f.b); a.download=f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  },i*1000));
+}
+$('save').addEventListener('click',()=>saveImages(['facebook','blogger','pinterest']));
+document.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',()=>saveImages([b.dataset.save])));
 $('alt').addEventListener('click',()=>{
   const t=$('text').value.replace(/\s+/g,' ').trim();
   if(!t){alert('Please type a title first.');return;}
@@ -195,8 +259,9 @@ $('alt').addEventListener('click',()=>{
   const fallback=()=>prompt('Copy this alt text:',t);
   navigator.clipboard?navigator.clipboard.writeText(t).then(done,fallback):fallback();
 });
-Promise.all(["800 90px Poppins","800 90px Montserrat","800 90px Mukta","500 32px Mukta","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'क a'))).then(draw,draw);
+Promise.all(["800 90px Poppins","800 90px Montserrat","500 32px Poppins","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'a'))).then(()=>{draw();drawPin();},()=>{draw();drawPin();});
 draw();
+drawPin();
 drawBlog();
 </script>
 </body>
