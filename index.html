@@ -26,22 +26,20 @@ button,.pick{padding:7px;background:#1D3557;color:#fff;border:0;border-radius:6p
 .chip.on{background:#1D3557;color:#fff}
 small{text-align:center;font-size:11px;color:#555}
 .col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
-#pin{max-height:calc(100dvh - 340px);width:auto;aspect-ratio:2/3}
 [hidden]{display:none!important}
 .prev>div{flex:1}
 </style>
 </head>
 <body>
 <main>
-<div class="row"><button type="button" class="chip tab on" data-t="0">Facebook</button><button type="button" class="chip tab" data-t="1">Blogger</button><button type="button" class="chip tab" data-t="2">Pinterest</button></div>
+<div class="row"><button type="button" class="chip tab on" data-t="0">Facebook</button><button type="button" class="chip tab" data-t="1">Relationship</button></div>
 <div class="prev">
 <div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · Tap a word to highlight · Drag to move text</small></div>
-<div hidden><canvas id="blog" width="1200" height="900"></canvas><small>Blogger 4:3 (no text)</small>
-<small style="width:100%">Move blog image up/down</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Blog image shift"></div>
-<div hidden><canvas id="pin" width="1000" height="1500"></canvas><small>Pinterest 2:3 · Text fits automatically · Tap a word to highlight</small>
-<select id="theme" aria-label="Pinterest colours"><option value="#FAF8F5,#1D3557,#E8C5C8">Cream + Navy</option><option value="#1D3557,#FAF8F5,#8C4F5C">Navy + Cream</option><option value="#F2DCDE,#1D3557,#FFFFFF">Soft Rose</option></select></div>
+<div hidden><canvas id="blog" width="1200" height="900"></canvas><small>Relationship 4:3 (no text)</small>
+<small style="width:100%">Move Relationship image up/down</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Relationship image shift"></div>
 </div>
 <textarea id="text" rows="2" aria-label="Title" placeholder="Type your blog post title"></textarea>
+<small id="fontwarn" hidden>Fonts didn't load — showing a default font instead.</small>
 <div class="row"><select id="font" aria-label="Font">
 <option value="800 {s}px Poppins">Poppins (Bold)</option>
 <option value="800 {s}px Montserrat">Montserrat</option>
@@ -50,8 +48,8 @@ small{text-align:center;font-size:11px;color:#555}
 <input type="hidden" id="top" value="110">
 <div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*" hidden></label>
 <button type="button" id="alt">Copy alt text</button>
-<button type="button" id="save">Download all 3</button></div>
-<div class="row"><button type="button" class="chip" data-save="facebook">Save Facebook</button><button type="button" class="chip" data-save="blogger">Save Blogger</button><button type="button" class="chip" data-save="pinterest">Save Pinterest</button></div>
+<button type="button" id="save">Download all</button></div>
+<div class="row"><button type="button" class="chip" data-save="facebook">Save Facebook</button><button type="button" class="chip" data-save="relationship">Save Relationship</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
@@ -115,57 +113,6 @@ function fontAt(s){
   let f=$('font').value;
   return f.replace('{s}',s);
 }
-const pin=$('pin'), pg=pin.getContext('2d');
-let pinBoxes=[];
-function drawPin(){
-  const W=1000,H=1500,MW=880,MH=1240,LH=1.3;
-  const [bg,fg,hi]=$('theme').value.split(',');
-  pg.fillStyle=bg; pg.fillRect(0,0,W,H);
-  pg.textAlign='left'; pg.textBaseline='middle';
-  pg.font=fontAt(100);
-  const sp=pg.measureText(' ').width;
-  const paras=$('text').value.split('\n').map((p,pi)=>p.split(/\s+/).filter(Boolean).map((t,i)=>({t,w:pg.measureText(t).width,key:pi+':'+i+':'+t}))).filter(p=>p.length);
-  pinBoxes=[];
-  const empty=!paras.length;
-  if(empty) paras.push('Type your title'.split(' ').map(t=>({t,w:pg.measureText(t).width,key:t})));
-  // try every possible wrap width, keep the one giving the biggest readable text
-  const cand=new Set();
-  paras.forEach(p=>p.forEach((_,i)=>{let w=-sp;for(let j=i;j<p.length;j++){w+=sp+p[j].w;cand.add(w);}}));
-  let best=null;
-  [...cand].sort((a,b)=>a-b).forEach(T=>{
-    const lines=[];
-    paras.forEach(p=>{let l=null;p.forEach(o=>{if(l&&l.w+sp+o.w<=T+.01){l.words.push(o);l.w+=sp+o.w;}else{l={words:[o],w:o.w};lines.push(l);}});});
-    const base=Math.min(MW*100/Math.max(...lines.map(l=>l.w)),MH/(lines.length*LH));
-    let size=lines.map(l=>Math.min(MW*100/l.w,base*1.35));
-    const total=size.reduce((a,b)=>a+b*LH,0), k=Math.min(1,MH/total);
-    size=size.map(v=>v*k);
-    const score=Math.min(...size)*1000+total*k;
-    if(!best||score>best.score+1) best={lines,size,score,h:total*k};
-  });
-  const n=best.lines.length, gap=n>1?Math.min((MH-best.h)/(n-1),60):0;
-  let y=90+(MH-best.h-gap*(n-1))/2;
-  best.lines.forEach((l,i)=>{
-    const z=best.size[i], r=z/100;
-    pg.font=fontAt(z);
-    let px=(W-l.w*r)/2; const cy=y+z*LH/2;
-    l.words.forEach(o=>{
-      const ww=o.w*r;
-      if(red.has(o.key)){pg.fillStyle=hi;pg.beginPath();pg.roundRect(px-z*.1,cy-z*.6,ww+z*.2,z*1.2,z*.15);pg.fill();}
-      pg.fillStyle=fg; pg.globalAlpha=empty?.35:1; pg.fillText(o.t,px,cy); pg.globalAlpha=1;
-      pinBoxes.push({x:px-sp*r/2,y,w:ww+sp*r,h:z*LH,key:o.key});
-      px+=ww+sp*r;
-    });
-    y+=z*LH+gap;
-  });
-  pg.font='500 32px Poppins'; pg.fillStyle=fg; pg.textAlign='center';
-  pg.fillText('Relationship Cues',W/2,H-60);
-}
-pin.addEventListener('click',e=>{
-  const r=pin.getBoundingClientRect(), qx=(e.clientX-r.left)*pin.width/r.width, qy=(e.clientY-r.top)*pin.height/r.height;
-  const h=pinBoxes.find(k=>qx>=k.x&&qx<=k.x+k.w&&qy>=k.y&&qy<=k.y+k.h);
-  if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();drawPin();}
-});
-$('theme').addEventListener('change',drawPin);
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
   const t=+b.dataset.t;
   document.querySelectorAll('.tab').forEach((o,i)=>o.classList.toggle('on',i===t));
@@ -184,7 +131,7 @@ c.addEventListener('pointermove',e=>{
 c.addEventListener('pointerup',e=>{
   if(start && !start.moved){
     const q=pos(e), h=boxes.find(k=>q.x>=k.x&&q.x<=k.x+k.w&&q.y>=k.y&&q.y<=k.y+k.h);
-    if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();drawPin();}
+    if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();}
   }
   start=null;
 });
@@ -219,12 +166,29 @@ function drawBlog(){
 }
 $('file').addEventListener('change',e=>{
   const f=e.target.files[0]; if(!f) return;
+  if(f.size>20*1024*1024){
+    alert('This image is larger than 20MB and may slow things down. A smaller file will work better.');
+  }
   const i=new Image();
-  i.onload=()=>{img=i;findTop();draw();drawBlog();};
+  i.onload=()=>{
+    const MAXDIM=4000;
+    if(i.width>MAXDIM||i.height>MAXDIM){
+      const scale=MAXDIM/Math.max(i.width,i.height);
+      const oc=document.createElement('canvas');
+      oc.width=Math.round(i.width*scale); oc.height=Math.round(i.height*scale);
+      oc.getContext('2d').drawImage(i,0,0,oc.width,oc.height);
+      const resized=new Image();
+      resized.onload=()=>{img=resized;findTop();draw();drawBlog();};
+      resized.src=oc.toDataURL('image/jpeg',0.92);
+      return;
+    }
+    img=i;findTop();draw();drawBlog();
+  };
   i.src=URL.createObjectURL(f);
 });
 ['text','size','font'].forEach(id=>$(id).addEventListener('input',()=>{
-  draw(); drawPin(); document.fonts.load(x.font,$('text').value).then(()=>{draw();drawPin();});
+  draw();
+  document.fonts.load(x.font,$('text').value).then(()=>{draw();$('fontwarn').hidden=true;},()=>{$('fontwarn').hidden=false;});
 }));
 $('shift').addEventListener('input',drawBlog);
 function slug(t){
@@ -233,24 +197,66 @@ function slug(t){
   if(s.length>80){s=s.slice(0,81);s=s.slice(0,s.lastIndexOf('-')>0?s.lastIndexOf('-'):80);}
   return s;
 }
-function toFile(cv,name,type){
-  return new Promise(res=>cv.toBlob(b=>res({b,name,type}),type,0.9));
+// minimal CRC32, needed to write a valid PNG text chunk
+function crc32(buf){
+  let table=crc32.table;
+  if(!table){
+    table=crc32.table=new Uint32Array(256);
+    for(let n=0;n<256;n++){
+      let c=n;
+      for(let k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);
+      table[n]=c>>>0;
+    }
+  }
+  let crc=0xFFFFFFFF;
+  for(let i=0;i<buf.length;i++) crc=table[(crc^buf[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+// embeds a tEXt "Description" chunk (the alt text) into a PNG blob, right after IHDR
+async function addPngAlt(blob,text){
+  const buf=new Uint8Array(await blob.arrayBuffer());
+  const view=new DataView(buf.buffer);
+  const ihdrLen=view.getUint32(8);
+  const insertAt=8+12+ihdrLen;
+  const keyword=new TextEncoder().encode('Description');
+  const body=new TextEncoder().encode(text);
+  const data=new Uint8Array(keyword.length+1+body.length);
+  data.set(keyword,0); data.set(body,keyword.length+1);
+  const type=new TextEncoder().encode('tEXt');
+  const crcInput=new Uint8Array(type.length+data.length);
+  crcInput.set(type,0); crcInput.set(data,type.length);
+  const chunk=new Uint8Array(4+4+data.length+4);
+  const cv=new DataView(chunk.buffer);
+  cv.setUint32(0,data.length);
+  chunk.set(type,4); chunk.set(data,8);
+  cv.setUint32(8+data.length,crc32(crcInput));
+  const out=new Uint8Array(buf.length+chunk.length);
+  out.set(buf.subarray(0,insertAt),0);
+  out.set(chunk,insertAt);
+  out.set(buf.subarray(insertAt),insertAt+chunk.length);
+  return new Blob([out],{type:'image/png'});
+}
+async function toFile(cv,name,type,altText){
+  let b=await new Promise(res=>cv.toBlob(res,type,0.9));
+  if(type==='image/png'&&altText&&b){
+    try{ b=await addPngAlt(b,altText); }catch(e){}
+  }
+  return {b,name,type};
 }
 async function saveImages(list){
-  const t=$('text').value.trim(), n=slug(t)||'title';
-  if(!img&&list.some(k=>k!=='pinterest')){alert('Please choose an image first.');return;}
-  if(!t&&list.some(k=>k!=='blogger')){alert('Please type a title first.');return;}
-  drawPin();
-  const all={facebook:[c,'image/png','png'],blogger:[$('blog'),'image/webp','webp'],pinterest:[pin,'image/png','png']};
-  const files=await Promise.all(list.map(k=>toFile(all[k][0],n+'-for-'+k+'.'+all[k][2],all[k][1])));
+  const t=$('text').value.trim(), n=slug(t)||'title', alt=t.replace(/\s+/g,' ');
+  if(!img){alert('Please choose an image first.');return;}
+  if(!t&&list.some(k=>k!=='relationship')){alert('Please type a title first.');return;}
+  const all={facebook:[c,'image/png','png'],relationship:[$('blog'),'image/webp','webp']};
+  const files=await Promise.all(list.map(k=>toFile(all[k][0],n+'-for-'+k+'.'+all[k][2],all[k][1],alt)));
   if(files.some(f=>!f.b||f.b.type!==f.type)){alert('This browser cannot save WebP. Please open this file in Chrome.');return;}
-  files.forEach((f,i)=>setTimeout(()=>{
+  files.forEach(f=>{
     const a=document.createElement('a');
     a.href=URL.createObjectURL(f.b); a.download=f.name;
     document.body.appendChild(a); a.click(); a.remove();
-  },i*1000));
+  });
 }
-$('save').addEventListener('click',()=>saveImages(['facebook','blogger','pinterest']));
+$('save').addEventListener('click',()=>saveImages(['facebook','relationship']));
 document.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',()=>saveImages([b.dataset.save])));
 $('alt').addEventListener('click',()=>{
   const t=$('text').value.replace(/\s+/g,' ').trim();
@@ -259,9 +265,8 @@ $('alt').addEventListener('click',()=>{
   const fallback=()=>prompt('Copy this alt text:',t);
   navigator.clipboard?navigator.clipboard.writeText(t).then(done,fallback):fallback();
 });
-Promise.all(["800 90px Poppins","800 90px Montserrat","500 32px Poppins","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'a'))).then(()=>{draw();drawPin();},()=>{draw();drawPin();});
+Promise.all(["800 90px Poppins","800 90px Montserrat","700 90px 'Playfair Display'"].map(f=>document.fonts.load(f,'a'))).then(()=>{draw();$('fontwarn').hidden=true;},()=>{draw();$('fontwarn').hidden=false;});
 draw();
-drawPin();
 drawBlog();
 </script>
 </body>
