@@ -13,8 +13,8 @@ main{max-width:720px;height:100%;margin:auto;display:flex;flex-direction:column;
 .prev{flex:1 1 0;min-height:0;display:flex;gap:6px;align-items:flex-start;justify-content:center}
 .prev>div{display:flex;flex-direction:column;gap:2px;min-width:0;max-height:100%;align-items:center}
 canvas{display:block;max-width:100%;border:1px solid #ccc;touch-action:none}
-#c{max-height:calc(100dvh - 310px);width:auto;aspect-ratio:4/5}
-#blog{max-height:calc(100dvh - 350px);width:auto;aspect-ratio:4/3}
+#c{max-height:calc(100dvh - 345px);width:auto;aspect-ratio:4/5}
+#blog{max-height:calc(100dvh - 385px);width:auto;aspect-ratio:4/3}
 textarea,select,button,input{font:inherit;color:inherit;min-width:0}
 textarea,input:not([type=range]),select{width:100%;padding:3px 6px;border:1px solid #bbb;border-radius:6px}
 textarea{resize:none}
@@ -38,7 +38,7 @@ small{text-align:center;font-size:11px;color:#555}
 <div class="prev">
 <div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · Tap a word to highlight · Drag text or image to move</small></div>
 <div hidden><canvas id="blog" width="1200" height="900"></canvas><small>Relationship 4:3 (no text) · Drag image to move</small>
-<small style="width:100%">Move Relationship image up/down</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Relationship image shift"></div>
+<small style="width:100%">Zoom (Relationship only)</small><input type="range" id="zoom" min="100" max="250" value="100" aria-label="Relationship image zoom"></div>
 </div>
 <textarea id="text" rows="2" aria-label="Title" placeholder="Type your blog post title"></textarea>
 <small id="fontwarn" hidden>Fonts didn't load — showing a default font instead.</small>
@@ -48,6 +48,7 @@ small{text-align:center;font-size:11px;color:#555}
 <option value="700 {s}px 'Playfair Display'">Playfair (Classic)</option>
 </select><input type="range" id="size" min="40" max="150" value="88" aria-label="Size"></div>
 <input type="hidden" id="top" value="110">
+<div class="row"><small id="satlabel" style="flex:0 0 112px">Saturation +12%</small><input type="range" id="sat" min="0" max="40" value="12" aria-label="Saturation"><button type="button" class="chip" id="reset" style="flex:0 0 auto">Reset crop</button></div>
 <div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*"></label>
 <button type="button" id="alt">Copy alt text</button>
 <button type="button" id="save">Download all</button></div>
@@ -55,18 +56,36 @@ small{text-align:center;font-size:11px;color:#555}
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
-let img=null, boxes=[];
-const off={x:0,y:0}; let blogX=0;
+let img=null, src=null, boxes=[];
+const off={x:0,y:0}, boff={x:0,y:0};
+// fills the whole canvas (no bars), anchored to the image's bottom edge
+function cover(g,W,H,o,zoom){
+  const z=Math.max(W/img.width,H/img.height)*zoom, w=img.width*z, h=img.height*z;
+  o.x=Math.max(-(w-W)/2,Math.min((w-W)/2,o.x));
+  o.y=Math.max(0,Math.min(h-H,o.y));
+  g.drawImage(img,(W-w)/2+o.x,H-h+o.y,w,h);
+}
+// pixel-based so it also works in browsers without canvas filters
+function saturate(){
+  if(!src) return;
+  const k=1+$('sat').value/100, cv=document.createElement('canvas');
+  cv.width=src.width; cv.height=src.height;
+  const g=cv.getContext('2d'); g.drawImage(src,0,0);
+  const id=g.getImageData(0,0,cv.width,cv.height), d=id.data;
+  for(let i=0;i<d.length;i+=4){
+    const l=0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2];
+    d[i]=l+(d[i]-l)*k; d[i+1]=l+(d[i+1]-l)*k; d[i+2]=l+(d[i+2]-l)*k;
+  }
+  g.putImageData(id,0,0); img=cv;
+}
 const red=new Set();
 
 function draw(){
   const W=c.width,H=c.height;
-  x.fillStyle='#FAF8F5'; x.fillRect(0,0,W,H);
-  if(img){
-    x.drawImage(img,0,0,1,1,0,0,W,H);
-    const z=Math.min(W/img.width,H/img.height);
-    x.drawImage(img,(W-img.width*z)/2+off.x,H-img.height*z+off.y,img.width*z,img.height*z);
-  }else{
+  x.clearRect(0,0,W,H);
+  if(img) cover(x,W,H,off,1);
+  else{
+    x.fillStyle='#FAF8F5'; x.fillRect(0,0,W,H);
     x.fillStyle='#888'; x.font='500 44px Poppins,sans-serif'; x.textAlign='center';
     x.fillText('Tap here to choose an image',W/2,H*0.7);
   }
@@ -132,7 +151,7 @@ const hit=q=>boxes.find(k=>q.x>=k.x&&q.x<=k.x+k.w&&q.y>=k.y&&q.y<=k.y+k.h);
 function bindDrag(cv){
   cv.addEventListener('pointerdown',e=>{
     const q=pos(e,cv), word=cv===c&&hit(q);
-    start={...q,word,top:+$('top').value,ox:off.x,oy:off.y,bx:blogX,shift:+$('shift').value,moved:false};
+    start={...q,word,top:+$('top').value,ox:off.x,oy:off.y,bx:boff.x,by:boff.y,moved:false};
     cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove',e=>{
@@ -141,12 +160,8 @@ function bindDrag(cv){
     if(Math.hypot(dx,dy)>20) start.moved=true;
     if(!start.moved) return;
     if(start.word){$('top').value=Math.round(Math.max(0,Math.min(c.height-150,start.top+dy)));draw();}
-    else if(img&&cv===c){off.x=clamp(start.ox+dx,c.width*0.8);off.y=clamp(start.oy+dy,c.height*0.8);draw();}
-    else if(img){
-      blogX=clamp(start.bx+dx,cv.width*0.8);
-      $('shift').value=Math.round(start.shift+dy/cv.height*100);
-      drawBlog();
-    }
+    else if(img&&cv===c){off.x=start.ox+dx;off.y=start.oy+dy;draw();}
+    else if(img){boff.x=start.bx+dx;boff.y=start.by+dy;drawBlog();}
   });
   cv.addEventListener('pointerup',e=>{
     if(start&&!start.moved){
@@ -159,47 +174,24 @@ function bindDrag(cv){
   cv.addEventListener('pointercancel',()=>start=null);
 }
 bindDrag(c); bindDrag($('blog'));
-let topSrc=0;
-function findTop(){
-  const t=document.createElement('canvas'), w=t.width=400, h=t.height=Math.round(400*img.height/img.width);
-  const q=t.getContext('2d'); q.drawImage(img,0,0,w,h);
-  const d=q.getImageData(0,0,w,h).data;
-  let x1=w,y1=h,x2=0,y2=0;
-  for(let y=0;y<h;y++) for(let i=0;i<w;i++){
-    const k=(y*w+i)*4;
-    if(Math.abs(d[k]-d[0])+Math.abs(d[k+1]-d[1])+Math.abs(d[k+2]-d[2])>90){
-      x1=Math.min(x1,i);x2=Math.max(x2,i);y1=Math.min(y1,y);y2=Math.max(y2,y);
-    }
-  }
-  if(x2<=x1||y2<=y1){y1=0;}
-  topSrc=Math.max(0,y1*(img.width/w)-img.height*0.03);
-}
 function drawBlog(){
   const b=$('blog'), g=b.getContext('2d');
-  g.fillStyle='#FAF8F5'; g.fillRect(0,0,b.width,b.height);
-  if(!img) return;
-  // background = same colour the main image uses, so side bars blend in
-  g.drawImage(img,0,0,1,1,0,0,b.width,b.height);
-  // 4:3 window anchored at the bottom: full width if the scene fits, otherwise shrink (side bars)
-  let k=b.width/img.width;
-  if((img.height-topSrc)*k>b.height) k=b.height/(img.height-topSrc);
-  const dw=img.width*k, dh=img.height*k;
-  const shift=+$('shift').value/100*b.height;
-  g.drawImage(img,(b.width-dw)/2+blogX,b.height-dh+shift,dw,dh);
+  g.clearRect(0,0,b.width,b.height);
+  if(img) cover(g,b.width,b.height,boff,$('zoom').value/100);
+  else{g.fillStyle='#FAF8F5'; g.fillRect(0,0,b.width,b.height);}
 }
+function resetCrop(){off.x=off.y=boff.x=boff.y=0; $('zoom').value=100; draw(); drawBlog();}
 function loadImage(f){
   if(!f) return;
   if(f.type&&!f.type.startsWith('image/')){alert('This is not an image file: '+f.name);return;}
   const url=URL.createObjectURL(f), i=new Image();
   const fail=()=>alert('Could not open this image ('+(f.type||'unknown type')+'). Please use a JPG, PNG or WebP file.');
   const use=pic=>{
-    img=pic; off.x=off.y=blogX=0; $('shift').value=0;
-    try{findTop();}catch(e){topSrc=0;}
-    draw();drawBlog();
+    src=img=pic; saturate(); resetCrop();
   };
   i.onerror=fail;
   i.onload=()=>{
-    const scale=4000/Math.max(i.width,i.height);
+    const scale=2700/Math.max(i.width,i.height);
     if(scale>=1){use(i);return;}
     const oc=document.createElement('canvas');
     oc.width=Math.round(i.width*scale); oc.height=Math.round(i.height*scale);
@@ -217,7 +209,9 @@ document.addEventListener('drop',e=>{e.preventDefault();loadImage(e.dataTransfer
   draw();
   document.fonts.load(x.font,$('text').value).then(()=>{draw();$('fontwarn').hidden=true;},()=>{$('fontwarn').hidden=false;});
 }));
-$('shift').addEventListener('input',drawBlog);
+$('zoom').addEventListener('input',drawBlog);
+$('reset').addEventListener('click',resetCrop);
+$('sat').addEventListener('input',()=>{$('satlabel').textContent='Saturation +'+$('sat').value+'%';saturate();draw();drawBlog();});
 function slug(t){
   let s=t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/['’]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
