@@ -12,8 +12,7 @@ body{margin:0;padding:6px;color:#1D3557;background:#fff;font-family:Poppins,sans
 main{max-width:720px;height:100%;margin:auto;display:flex;flex-direction:column;gap:5px}
 .prev{flex:1 1 0;min-height:0;display:flex;gap:6px;align-items:flex-start;justify-content:center}
 .prev>div{display:flex;flex-direction:column;gap:2px;min-width:0;max-height:100%;align-items:center}
-canvas{display:block;max-width:100%;border-radius:14px;touch-action:none;background:
-  repeating-conic-gradient(#eee 0% 25%,#fff 0% 50%) 50%/16px 16px}
+canvas{display:block;max-width:100%;border:1px solid #ccc;touch-action:none}
 #c{max-height:calc(100dvh - 310px);width:auto;aspect-ratio:4/5}
 #blog{max-height:calc(100dvh - 350px);width:auto;aspect-ratio:4/3}
 textarea,select,button,input{font:inherit;color:inherit;min-width:0}
@@ -41,15 +40,6 @@ small{text-align:center;font-size:11px;color:#555}
 </div>
 <textarea id="text" rows="2" aria-label="Title" placeholder="Type your blog post title"></textarea>
 <small id="fontwarn" hidden>Fonts didn't load — showing a default font instead.</small>
-<div class="row">
-<input type="text" id="eyebrow" aria-label="Eyebrow label (optional)" placeholder="Eyebrow label, optional (e.g. RELATIONSHIP CUES)">
-<input type="text" id="handle" aria-label="Watermark handle (optional)" placeholder="@yourpage, optional">
-</div>
-<div class="row">
-<label style="flex:0 0 auto;display:flex;align-items:center;gap:4px;background:none;color:#1D3557;padding:2px 4px"><input type="checkbox" id="tint" checked style="width:auto;flex:none">Brand tint</label>
-<input type="range" id="sat" min="80" max="150" value="115" aria-label="Saturation">
-<input type="range" id="contrast" min="80" max="130" value="105" aria-label="Contrast">
-</div>
 <div class="row"><select id="font" aria-label="Font">
 <option value="800 {s}px Poppins">Poppins (Bold)</option>
 <option value="800 {s}px Montserrat">Montserrat</option>
@@ -66,46 +56,13 @@ const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
 let img=null, boxes=[];
 const red=new Set();
 
-// masks a canvas to soft rounded corners (transparent outside), for a gentler, card-like feel in-feed
-function roundMask(ctx,W,H,r){
-  ctx.save();
-  ctx.globalCompositeOperation='destination-in';
-  ctx.fillStyle='#000';
-  ctx.beginPath(); ctx.roundRect(0,0,W,H,r); ctx.fill();
-  ctx.restore();
-}
-// subtle corner darkening so the eye settles on the middle/text, not the edges
-function vignette(ctx,W,H){
-  const g=ctx.createRadialGradient(W/2,H*0.42,Math.min(W,H)*0.32,W/2,H*0.42,Math.max(W,H)*0.78);
-  g.addColorStop(0,'rgba(0,0,0,0)');
-  g.addColorStop(1,'rgba(0,0,0,0.16)');
-  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-}
-function imgFilter(){
-  return `saturate(${$('sat').value}%) contrast(${$('contrast').value}%)`;
-}
-// a fixed warm tint, soft-light blended, so photos of very different colours still read as one series
-function applyTint(ctx,W,H){
-  if(!$('tint').checked) return;
-  ctx.save();
-  ctx.globalCompositeOperation='soft-light';
-  ctx.globalAlpha=0.4;
-  ctx.fillStyle='#D98A86';
-  ctx.fillRect(0,0,W,H);
-  ctx.restore();
-}
-
 function draw(){
   const W=c.width,H=c.height;
   x.fillStyle='#FAF8F5'; x.fillRect(0,0,W,H);
   if(img){
-    x.filter=imgFilter();
     x.drawImage(img,0,0,1,1,0,0,W,H);
     const z=Math.min(W/img.width,H/img.height);
     x.drawImage(img,(W-img.width*z)/2,H-img.height*z,img.width*z,img.height*z);
-    x.filter='none';
-    applyTint(x,W,H);
-    vignette(x,W,H);
   }
   let s=+$('size').value;
   const fits=()=>{x.font=fontAt(s);const ws=$('text').value.split(/\s+/).filter(Boolean),sp=x.measureText(' ').width;let n=0;for(const p of $('text').value.split('\n')){let w=0;for(const t of p.split(/\s+/).filter(Boolean)){const tw=x.measureText(t).width;if(!w){n++;w=tw}else if(w+sp+tw>W-120){n++;w=tw}else w+=sp+tw}}return n*s*1.35<=H*.42&&ws.every(t=>x.measureText(t).width<=W-120)};
@@ -124,8 +81,7 @@ function draw(){
     if(line.length) lines.push({line,w});
   });
   boxes=[];
-  const topY=+$('top').value;
-  let y=topY;
+  let y=+$('top').value;
   const words=[];
   lines.forEach(l=>{
     let px=(W-l.w)/2;
@@ -136,20 +92,6 @@ function draw(){
     });
     y+=s*1.35;
   });
-  const eyebrow=$('eyebrow').value.trim().toUpperCase();
-  const es=Math.max(18,s*0.32);
-  // soft cream wash, but only directly behind the title band — fades out well before
-  // reaching the photo below, so the picture itself stays fully saturated
-  if(img){
-    const scrimTop=Math.max(0,topY-(eyebrow?es*1.6+26:40));
-    const scrimBottom=Math.min(H,y+s*0.5);
-    const grad=x.createLinearGradient(0,scrimTop,0,scrimBottom);
-    grad.addColorStop(0,'rgba(250,248,245,0)');
-    grad.addColorStop(0.25,'rgba(250,248,245,0.45)');
-    grad.addColorStop(0.75,'rgba(250,248,245,0.45)');
-    grad.addColorStop(1,'rgba(250,248,245,0)');
-    x.fillStyle=grad; x.fillRect(0,scrimTop,W,scrimBottom-scrimTop);
-  }
   // pass 1: soft dusty-rose highlight behind tapped words (guide: no bright red)
   words.forEach(o=>{
     if(!red.has(o.key)) return;
@@ -165,29 +107,6 @@ function draw(){
     x.fillStyle='#1D3557';
     x.fillText(o.word,o.px,o.y);
   });
-  // optional small eyebrow label above the title (e.g. "RELATIONSHIP CUES")
-  if(eyebrow){
-    x.font=`700 ${es}px Poppins`;
-    x.textAlign='center'; x.textBaseline='alphabetic';
-    const ey=topY-es*0.55;
-    x.lineJoin='round'; x.lineWidth=es*0.2; x.strokeStyle='#FAF8F5';
-    x.strokeText(eyebrow,W/2,ey);
-    x.fillStyle='#8C4F5C';
-    x.fillText(eyebrow,W/2,ey);
-    x.textAlign='left'; x.textBaseline='top';
-  }
-  // optional small watermark/handle, bottom-right, kept subtle
-  const handle=$('handle').value.trim();
-  if(handle){
-    x.font='600 26px Poppins';
-    x.textAlign='right'; x.textBaseline='alphabetic';
-    x.lineJoin='round'; x.lineWidth=6; x.strokeStyle='rgba(250,248,245,0.9)';
-    x.strokeText(handle,W-34,H-34);
-    x.fillStyle='#1D3557';
-    x.globalAlpha=0.85; x.fillText(handle,W-34,H-34); x.globalAlpha=1;
-    x.textAlign='left'; x.textBaseline='top';
-  }
-  roundMask(x,W,H,48);
 }
 
 function fontAt(s){
@@ -235,8 +154,7 @@ function findTop(){
 function drawBlog(){
   const b=$('blog'), g=b.getContext('2d');
   g.fillStyle='#FAF8F5'; g.fillRect(0,0,b.width,b.height);
-  if(!img){ roundMask(g,b.width,b.height,40); return; }
-  g.filter=imgFilter();
+  if(!img) return;
   // background = same colour the main image uses, so side bars blend in
   g.drawImage(img,0,0,1,1,0,0,b.width,b.height);
   // 4:3 window anchored at the bottom: full width if the scene fits, otherwise shrink (side bars)
@@ -245,20 +163,6 @@ function drawBlog(){
   const dw=img.width*k, dh=img.height*k;
   const shift=+$('shift').value/100*b.height;
   g.drawImage(img,(b.width-dw)/2,b.height-dh+shift,dw,dh);
-  g.filter='none';
-  applyTint(g,b.width,b.height);
-  vignette(g,b.width,b.height);
-  const handle=$('handle').value.trim();
-  if(handle){
-    g.font='600 24px Poppins';
-    g.textAlign='right'; g.textBaseline='alphabetic';
-    g.lineJoin='round'; g.lineWidth=5; g.strokeStyle='rgba(250,248,245,0.9)';
-    g.strokeText(handle,b.width-30,b.height-30);
-    g.fillStyle='#1D3557';
-    g.globalAlpha=0.85; g.fillText(handle,b.width-30,b.height-30); g.globalAlpha=1;
-    g.textAlign='left'; g.textBaseline='top';
-  }
-  roundMask(g,b.width,b.height,40);
 }
 $('file').addEventListener('change',e=>{
   const f=e.target.files[0]; if(!f) return;
@@ -282,13 +186,10 @@ $('file').addEventListener('change',e=>{
   };
   i.src=URL.createObjectURL(f);
 });
-['text','size','font','eyebrow'].forEach(id=>$(id).addEventListener('input',()=>{
+['text','size','font'].forEach(id=>$(id).addEventListener('input',()=>{
   draw();
   document.fonts.load(x.font,$('text').value).then(()=>{draw();$('fontwarn').hidden=true;},()=>{$('fontwarn').hidden=false;});
 }));
-$('handle').addEventListener('input',()=>{draw();drawBlog();});
-['sat','contrast'].forEach(id=>$(id).addEventListener('input',()=>{draw();drawBlog();}));
-$('tint').addEventListener('change',()=>{draw();drawBlog();});
 $('shift').addEventListener('input',drawBlog);
 function slug(t){
   let s=t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
