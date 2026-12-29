@@ -51,7 +51,7 @@ small{text-align:center;font-size:11px;color:#555}
 <div class="row"><small id="satlabel" style="flex:0 0 112px">Saturation +12%</small><input type="range" id="sat" min="0" max="40" value="12" aria-label="Saturation"><button type="button" class="chip" id="reset" style="flex:0 0 auto">Reset crop</button></div>
 <div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*"></label>
 <button type="button" id="alt">Copy alt text</button>
-<button type="button" id="save">Download all</button></div>
+<button type="button" id="save">Download both</button></div>
 <div class="row"><button type="button" class="chip" data-save="facebook">Save Facebook</button><button type="button" class="chip" data-save="relationship">Save Relationship</button></div>
 </main>
 <script>
@@ -174,11 +174,42 @@ function bindDrag(cv){
   cv.addEventListener('pointercancel',()=>start=null);
 }
 bindDrag(c); bindDrag($('blog'));
+let topSrc=0; // highest row of the scene (below the plain background)
+function findTop(){
+  const t=document.createElement('canvas'), w=t.width=400, h=t.height=Math.max(1,Math.round(400*src.height/src.width));
+  const q=t.getContext('2d'); q.drawImage(src,0,0,w,h);
+  const d=q.getImageData(0,0,w,h).data;
+  topSrc=0;
+  for(let y=0;y<h;y++){
+    let n=0;
+    for(let i=0;i<w;i++){const k=(y*w+i)*4; if(Math.abs(d[k]-d[0])+Math.abs(d[k+1]-d[1])+Math.abs(d[k+2]-d[2])>45) n++;}
+    if(n>=3){topSrc=y*src.height/h;break;}
+  }
+}
+// bottom stays fixed; if a head would be cut, shrink and fill the sides with the background colour
 function drawBlog(){
-  const b=$('blog'), g=b.getContext('2d');
-  g.clearRect(0,0,b.width,b.height);
-  if(img) cover(g,b.width,b.height,boff,$('zoom').value/100);
-  else{g.fillStyle='#FAF8F5'; g.fillRect(0,0,b.width,b.height);}
+  const b=$('blog'), g=b.getContext('2d'), W=b.width, H=b.height;
+  g.clearRect(0,0,W,H);
+  g.fillStyle='#FAF8F5';
+  if(!img){g.fillRect(0,0,W,H);return;}
+  const need=img.height-Math.max(0,topSrc-img.height*0.03);
+  const k=Math.min(Math.max(W/img.width,H/img.height),H/need)*$('zoom').value/100;
+  const w=img.width*k, h=img.height*k, mx=Math.max(0,(w-W)/2);
+  boff.x=Math.max(-mx,Math.min(mx,boff.x));
+  boff.y=Math.max(0,Math.min(Math.max(0,h-H),boff.y));
+  const px=img.getContext('2d').getImageData(2,2,1,1).data, rgb=px[0]+','+px[1]+','+px[2];
+  if(px[3]) g.fillStyle='rgb('+rgb+')';
+  g.fillRect(0,0,W,H);
+  const x0=(W-w)/2+boff.x, y0=H-h+boff.y;
+  g.drawImage(img,x0,y0,w,h);
+  if(w<W-1){ // soft fade so the side edges don't show as lines
+    const f=36;
+    [[x0,x0+f],[x0+w,x0+w-f]].forEach(([from,to])=>{
+      const gr=g.createLinearGradient(from,0,to,0);
+      gr.addColorStop(0,'rgba('+rgb+',1)'); gr.addColorStop(1,'rgba('+rgb+',0)');
+      g.fillStyle=gr; g.fillRect(Math.min(from,to)-1,0,f+2,H);
+    });
+  }
 }
 function resetCrop(){off.x=off.y=boff.x=boff.y=0; $('zoom').value=100; draw(); drawBlog();}
 function loadImage(f){
@@ -187,7 +218,7 @@ function loadImage(f){
   const url=URL.createObjectURL(f), i=new Image();
   const fail=()=>alert('Could not open this image ('+(f.type||'unknown type')+'). Please use a JPG, PNG or WebP file.');
   const use=pic=>{
-    src=img=pic; saturate(); resetCrop();
+    src=img=pic; try{findTop();}catch(e){topSrc=0;} saturate(); resetCrop();
   };
   i.onerror=fail;
   i.onload=()=>{
@@ -271,11 +302,13 @@ async function saveImages(list){
   const all={facebook:[c,'image/png','png'],relationship:[$('blog'),'image/webp','webp']};
   const files=await Promise.all(list.map(k=>toFile(all[k][0],n+'-for-'+k+'.'+all[k][2],all[k][1],alt)));
   if(files.some(f=>!f.b||f.b.type!==f.type)){alert('This browser cannot save WebP. Please open this file in Chrome.');return;}
-  files.forEach(f=>{
+  // a short gap between files: some mobile browsers drop the second of two instant downloads
+  for(const [n2,f] of files.entries()){
+    if(n2) await new Promise(r=>setTimeout(r,800));
     const a=document.createElement('a');
     a.href=URL.createObjectURL(f.b); a.download=f.name;
     document.body.appendChild(a); a.click(); a.remove();
-  });
+  }
 }
 $('save').addEventListener('click',()=>saveImages(['facebook','relationship']));
 document.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',()=>saveImages([b.dataset.save])));
