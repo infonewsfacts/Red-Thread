@@ -26,6 +26,8 @@ button,.pick{padding:7px;background:#1D3557;color:#fff;border:0;border-radius:6p
 .chip.on{background:#1D3557;color:#fff}
 small{text-align:center;font-size:11px;color:#555}
 .col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.pick{position:relative;overflow:hidden}
+#file{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 .prev>div{flex:1}
 </style>
@@ -34,8 +36,8 @@ small{text-align:center;font-size:11px;color:#555}
 <main>
 <div class="row"><button type="button" class="chip tab on" data-t="0">Facebook</button><button type="button" class="chip tab" data-t="1">Relationship</button></div>
 <div class="prev">
-<div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · Tap a word to highlight · Drag to move text</small></div>
-<div hidden><canvas id="blog" width="1200" height="900"></canvas><small>Relationship 4:3 (no text)</small>
+<div><canvas id="c" width="1080" height="1350"></canvas><small>Facebook 4:5 · Tap a word to highlight · Drag text or image to move</small></div>
+<div hidden><canvas id="blog" width="1200" height="900"></canvas><small>Relationship 4:3 (no text) · Drag image to move</small>
 <small style="width:100%">Move Relationship image up/down</small><input type="range" id="shift" min="-20" max="20" value="0" aria-label="Relationship image shift"></div>
 </div>
 <textarea id="text" rows="2" aria-label="Title" placeholder="Type your blog post title"></textarea>
@@ -46,7 +48,7 @@ small{text-align:center;font-size:11px;color:#555}
 <option value="700 {s}px 'Playfair Display'">Playfair (Classic)</option>
 </select><input type="range" id="size" min="40" max="150" value="88" aria-label="Size"></div>
 <input type="hidden" id="top" value="110">
-<div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*" hidden></label>
+<div class="row"><label class="pick">Choose image<input type="file" id="file" accept="image/*"></label>
 <button type="button" id="alt">Copy alt text</button>
 <button type="button" id="save">Download all</button></div>
 <div class="row"><button type="button" class="chip" data-save="facebook">Save Facebook</button><button type="button" class="chip" data-save="relationship">Save Relationship</button></div>
@@ -54,6 +56,7 @@ small{text-align:center;font-size:11px;color:#555}
 <script>
 const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
 let img=null, boxes=[];
+const off={x:0,y:0}; let blogX=0;
 const red=new Set();
 
 function draw(){
@@ -62,7 +65,10 @@ function draw(){
   if(img){
     x.drawImage(img,0,0,1,1,0,0,W,H);
     const z=Math.min(W/img.width,H/img.height);
-    x.drawImage(img,(W-img.width*z)/2,H-img.height*z,img.width*z,img.height*z);
+    x.drawImage(img,(W-img.width*z)/2+off.x,H-img.height*z+off.y,img.width*z,img.height*z);
+  }else{
+    x.fillStyle='#888'; x.font='500 44px Poppins,sans-serif'; x.textAlign='center';
+    x.fillText('Tap here to choose an image',W/2,H*0.7);
   }
   let s=+$('size').value;
   const fits=()=>{x.font=fontAt(s);const ws=$('text').value.split(/\s+/).filter(Boolean),sp=x.measureText(' ').width;let n=0;for(const p of $('text').value.split('\n')){let w=0;for(const t of p.split(/\s+/).filter(Boolean)){const tw=x.measureText(t).width;if(!w){n++;w=tw}else if(w+sp+tw>W-120){n++;w=tw}else w+=sp+tw}}return n*s*1.35<=H*.42&&ws.every(t=>x.measureText(t).width<=W-120)};
@@ -96,7 +102,7 @@ function draw(){
   words.forEach(o=>{
     if(!red.has(o.key)) return;
     x.fillStyle='#E8C5C8';
-    x.beginPath(); x.roundRect(o.px-s*0.14,o.y+s*0.06,o.ww+s*0.28,s*1.16,s*0.18); x.fill();
+    x.beginPath(); (x.roundRect||x.rect).call(x,o.px-s*0.14,o.y+s*0.06,o.ww+s*0.28,s*1.16,s*0.18); x.fill();
   });
   // pass 2: navy text with a cream halo so it stays readable over the image
   words.forEach(o=>{
@@ -120,22 +126,39 @@ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
 }));
 
 let start=null;
-const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}};
-c.addEventListener('pointerdown',e=>{start={...pos(e),top:+$('top').value,moved:false};c.setPointerCapture(e.pointerId);});
-c.addEventListener('pointermove',e=>{
-  if(!start) return;
-  const d=pos(e).y-start.y;
-  if(Math.abs(d)>20) start.moved=true;
-  if(start.moved){$('top').value=Math.round(Math.max(0,Math.min(c.height-150,start.top+d)));draw();}
-});
-c.addEventListener('pointerup',e=>{
-  if(start && !start.moved){
-    const q=pos(e), h=boxes.find(k=>q.x>=k.x&&q.x<=k.x+k.w&&q.y>=k.y&&q.y<=k.y+k.h);
-    if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();}
-  }
-  start=null;
-});
-c.addEventListener('pointercancel',()=>start=null);
+const pos=(e,cv=c)=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}};
+const clamp=(v,m)=>Math.max(-m,Math.min(m,v));
+const hit=q=>boxes.find(k=>q.x>=k.x&&q.x<=k.x+k.w&&q.y>=k.y&&q.y<=k.y+k.h);
+function bindDrag(cv){
+  cv.addEventListener('pointerdown',e=>{
+    const q=pos(e,cv), word=cv===c&&hit(q);
+    start={...q,word,top:+$('top').value,ox:off.x,oy:off.y,bx:blogX,shift:+$('shift').value,moved:false};
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove',e=>{
+    if(!start) return;
+    const q=pos(e,cv), dx=q.x-start.x, dy=q.y-start.y;
+    if(Math.hypot(dx,dy)>20) start.moved=true;
+    if(!start.moved) return;
+    if(start.word){$('top').value=Math.round(Math.max(0,Math.min(c.height-150,start.top+dy)));draw();}
+    else if(img&&cv===c){off.x=clamp(start.ox+dx,c.width*0.8);off.y=clamp(start.oy+dy,c.height*0.8);draw();}
+    else if(img){
+      blogX=clamp(start.bx+dx,cv.width*0.8);
+      $('shift').value=Math.round(start.shift+dy/cv.height*100);
+      drawBlog();
+    }
+  });
+  cv.addEventListener('pointerup',e=>{
+    if(start&&!start.moved){
+      const h=start.word;
+      if(h){red.has(h.key)?red.delete(h.key):red.add(h.key);draw();}
+      else if(!img) $('file').click();
+    }
+    start=null;
+  });
+  cv.addEventListener('pointercancel',()=>start=null);
+}
+bindDrag(c); bindDrag($('blog'));
 let topSrc=0;
 function findTop(){
   const t=document.createElement('canvas'), w=t.width=400, h=t.height=Math.round(400*img.height/img.width);
@@ -162,30 +185,34 @@ function drawBlog(){
   if((img.height-topSrc)*k>b.height) k=b.height/(img.height-topSrc);
   const dw=img.width*k, dh=img.height*k;
   const shift=+$('shift').value/100*b.height;
-  g.drawImage(img,(b.width-dw)/2,b.height-dh+shift,dw,dh);
+  g.drawImage(img,(b.width-dw)/2+blogX,b.height-dh+shift,dw,dh);
 }
-$('file').addEventListener('change',e=>{
-  const f=e.target.files[0]; if(!f) return;
-  if(f.size>20*1024*1024){
-    alert('This image is larger than 20MB and may slow things down. A smaller file will work better.');
-  }
-  const i=new Image();
-  i.onload=()=>{
-    const MAXDIM=4000;
-    if(i.width>MAXDIM||i.height>MAXDIM){
-      const scale=MAXDIM/Math.max(i.width,i.height);
-      const oc=document.createElement('canvas');
-      oc.width=Math.round(i.width*scale); oc.height=Math.round(i.height*scale);
-      oc.getContext('2d').drawImage(i,0,0,oc.width,oc.height);
-      const resized=new Image();
-      resized.onload=()=>{img=resized;findTop();draw();drawBlog();};
-      resized.src=oc.toDataURL('image/jpeg',0.92);
-      return;
-    }
-    img=i;findTop();draw();drawBlog();
+function loadImage(f){
+  if(!f) return;
+  if(f.type&&!f.type.startsWith('image/')){alert('This is not an image file: '+f.name);return;}
+  const url=URL.createObjectURL(f), i=new Image();
+  const fail=()=>alert('Could not open this image ('+(f.type||'unknown type')+'). Please use a JPG, PNG or WebP file.');
+  const use=pic=>{
+    img=pic; off.x=off.y=blogX=0; $('shift').value=0;
+    try{findTop();}catch(e){topSrc=0;}
+    draw();drawBlog();
   };
-  i.src=URL.createObjectURL(f);
-});
+  i.onerror=fail;
+  i.onload=()=>{
+    const scale=4000/Math.max(i.width,i.height);
+    if(scale>=1){use(i);return;}
+    const oc=document.createElement('canvas');
+    oc.width=Math.round(i.width*scale); oc.height=Math.round(i.height*scale);
+    oc.getContext('2d').drawImage(i,0,0,oc.width,oc.height);
+    const small=new Image();
+    small.onload=()=>use(small); small.onerror=fail;
+    small.src=oc.toDataURL('image/png');
+  };
+  i.src=url;
+}
+$('file').addEventListener('change',e=>{loadImage(e.target.files[0]);e.target.value='';});
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();loadImage(e.dataTransfer.files[0]);});
 ['text','size','font'].forEach(id=>$(id).addEventListener('input',()=>{
   draw();
   document.fonts.load(x.font,$('text').value).then(()=>{draw();$('fontwarn').hidden=true;},()=>{$('fontwarn').hidden=false;});
